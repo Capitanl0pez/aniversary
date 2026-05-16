@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Galaxy de Amor</title>
+<link rel="icon" href="data:,">
+<style>
+  * { margin: 0; padding: 0; }
+  html, body { overflow: hidden; height: 100%; background: black; }
+  .webgl { position: fixed; top: 0; left: 0; outline: none; }
+    #titulo-corazon {
+        position: fixed;
+        top: 18px;
+        left: 50%;
+        transform: translateX(-50%);
+        color: #ffd7ef;
+        font-family: Arial, sans-serif;
+        font-size: clamp(1.2rem, 2.8vw, 2rem);
+        font-weight: bold;
+        text-shadow: 0 0 10px #ff3ea5, 0 0 24px #ff3ea5;
+        z-index: 20;
+        pointer-events: none;
+    }
+    #modal-carta {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(3px);
+        z-index: 30;
+    }
+    #modal-carta.visible {
+        display: flex;
+    }
+    .carta {
+        width: min(86vw, 420px);
+        background: linear-gradient(160deg, #fff8fb 0%, #ffe9f4 100%);
+        border: 2px solid #ffc7e4;
+        border-radius: 18px;
+        padding: 22px 20px 16px;
+        box-shadow: 0 12px 36px rgba(255, 20, 147, 0.4);
+        color: #8a235f;
+        font-family: 'Georgia', serif;
+        text-align: center;
+        position: relative;
+        animation: cartaAparece 0.28s ease-out;
+    }
+    .carta h3 {
+        font-size: 1.15rem;
+        margin-bottom: 10px;
+    }
+    #mensaje-romantico {
+        font-size: clamp(1.05rem, 2.5vw, 1.35rem);
+        line-height: 1.5;
+        color: #b01867;
+        text-shadow: 0 0 10px rgba(255, 70, 150, 0.2);
+    }
+    #cerrar-carta {
+        margin-top: 14px;
+        border: none;
+        border-radius: 999px;
+        background: #ff4da6;
+        color: #fff;
+        font-size: 0.95rem;
+        font-weight: bold;
+        padding: 8px 16px;
+        cursor: pointer;
+    }
+    @keyframes cartaAparece {
+        from { opacity: 0; transform: scale(0.9) translateY(12px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+</style>
+</head>
+<body>
+<canvas class="webgl"></canvas>
+<div id="titulo-corazon">click mi corazón baby </div>
+<div id="modal-carta">
+    <div class="carta">
+        <h3>Para ti</h3>
+        <p id="mensaje-romantico"></p>
+        <button id="cerrar-carta">Cerrar</button>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+<script>
+/* =================== ESCENA =================== */
+const scene = new THREE.Scene();
+const ORBIT_SYNC_SPEED = 0.003;
+
+/* =================== ESTRELLAS DE FONDO =================== */
+function crearEstrellasFondo() {
+    const starGeometry = new THREE.BufferGeometry();
+    const starCount = 5000;
+    const positions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount * 3; i++) {
+        positions[i] = (Math.random() - 0.5) * 500;
+    }
+    starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.7, transparent: true });
+    const stars = new THREE.Points(starGeometry, starMaterial);
+    scene.add(stars);
+}
+crearEstrellasFondo();
+
+/* =================== GALAXIA =================== */
+let galaxy;
+const parameters = {
+    count: 80000, size: 0.01, radius: 6, branches: 4, spin: 1,
+    randomness: 0.2, randomnessPower: 3,
+    insideColor: "#ff1b6b", outsideColor: "#3000ff"
+};
+
+function generateGalaxy() {
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(parameters.count * 3);
+    const colors = new Float32Array(parameters.count * 3);
+    const colorInside = new THREE.Color(parameters.insideColor);
+    const colorOutside = new THREE.Color(parameters.outsideColor);
+
+    for (let i = 0; i < parameters.count; i++) {
+        const i3 = i * 3;
+        const radius = Math.random() * parameters.radius;
+        const spinAngle = radius * parameters.spin;
+        const branchAngle = ((i % parameters.branches) / parameters.branches) * Math.PI * 2;
+        const randomX = (Math.random() - 0.5) * parameters.randomness * radius;
+        const randomY = (Math.random() - 0.5) * parameters.randomness * radius;
+        const randomZ = (Math.random() - 0.5) * parameters.randomness * radius;
+        positions[i3]     = Math.cos(branchAngle + spinAngle) * radius + randomX;
+        positions[i3 + 1] = randomY;
+        positions[i3 + 2] = Math.sin(branchAngle + spinAngle) * radius + randomZ;
+        const mixed = colorInside.clone().lerp(colorOutside, radius / parameters.radius);
+        colors[i3] = mixed.r; colors[i3+1] = mixed.g; colors[i3+2] = mixed.b;
+    }
+
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    const material = new THREE.PointsMaterial({
+        size: parameters.size, vertexColors: true,
+        blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    galaxy = new THREE.Points(geometry, material);
+    scene.add(galaxy);
+}
+generateGalaxy();
+
+/* =================== CORAZÓN 3D =================== */
+const heartGeometry = new THREE.BufferGeometry();
+const hPos = [], hCol = [];
+for (let i = 0; i < 3500; i++) {
+    const t = Math.random() * Math.PI * 2;
+    const s = Math.random() * 0.6 + 0.4;
+    let x = 17 * Math.pow(Math.sin(t), 3);
+    let y = 13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t);
+    let z = (Math.random() - 0.5) * 1;
+    x *= s * 0.15; y *= s * 0.15; z *= s * 0.15;
+    hPos.push(x, y + 2.2, z);
+    let c = new THREE.Color();
+    c.setHSL(0.95 + Math.random() * 0.05, 1, 0.65);
+    hCol.push(c.r, c.g, c.b);
+}
+heartGeometry.setAttribute("position", new THREE.Float32BufferAttribute(hPos, 3));
+heartGeometry.setAttribute("color", new THREE.Float32BufferAttribute(hCol, 3));
+const heartMaterial = new THREE.PointsMaterial({ size: 0.12, vertexColors: true });
+const heart = new THREE.Points(heartGeometry, heartMaterial);
+scene.add(heart);
+
+/* =================== CORAZON GLB 3D AL CENTRO =================== */
+let heartModel = null;
+const gltfLoader = new THREE.GLTFLoader();
+const matcapLoader = new THREE.TextureLoader();
+gltfLoader.load('https://assets.codepen.io/74321/heart.glb', (gltf) => {
+    heartModel = gltf.scene;
+    heartModel.position.set(0, 3.2, 0);
+    heartModel.scale.set(1.2, 1.2, 1.2);
+    const matcap = matcapLoader.load('https://assets.codepen.io/74321/3.png');
+    heartModel.traverse((child) => {
+        if (child.isMesh) {
+            child.material = new THREE.MeshMatcapMaterial({
+                matcap, color: new THREE.Color('#ff3366')
+            });
+        }
+    });
+    scene.add(heartModel);
+}, undefined, () => {});
+
+/* =================== FRASES =================== */
+const frases = [
+    "Te amo con cada latido de mi corazón 💖",
+    "Te quiero siempre a mi lado 💘",
+    "Te convertiste en mi hogar ❤️",
+    "Mi vida es infinitamente mejor al estar tú en ella",
+    "Mi amada Angelyn, contigo soy muy feliz 💞",
+    "Cada día me demuestras que fuiste, eres y serás mi mejor elección",
+    "🌸 transformaste mi mundo por completo en uno increible y magico",
+    "Eres unicá mi amor, nadie puede igualar tu ingenio, fortaleza y belleza, para mi eres todo lo que puedo desear porque contigo mi vida se siente completa, soy afortunado de formar parte especial de tu vida",
+    "Eres mi persona favorita, porque cuando estas conmigo tu esencia logra que todo sea mejor, que sea más lindo, sin importar que sea, si tu te mantienes a mi lado y me amas con todo tu corazón yo por siempre sere dichoso en esta y en todas las vidas",
+    "Me haces falta cuando no estas a mi lado, te extraño todos los días y por ello siempre te tengo presente en mi mente y en mi corazón",
+    "Tu belleza me atrae como la fuerza de la gravedad 😍",
+    "Construí este mundo para nosotros, ahora construyamos una vida juntos un día a la vez con mucho amor, respeto y confianza",
+    "Preciosos son los momentos que compartimos con mucho amor 💕",
+    "Mi mayor deseo es amarte como mereces ser valorada",
+    "siempre cuidaré de ti Angelyn Daniela Garcia Mora ʕ⁠っ⁠•⁠ᴥ⁠•⁠ʔ⁠っ💕", 
+    "El destello radiante de tus hermosos ojos son mi debilidad, pero no se comparan con la belleza de tu esplendida sonrisa",
+    "💫 Amo cada momento contigo(⁠≧⁠▽⁠≦⁠)",
+    "Mi objetivo: Tu felicidad, Mi mayor tesoro: tu magnifico amor, Mi deseo: forjar un futuro juntos(⁠ ⁠ꈍ⁠ᴗ⁠ꈍ⁠)", 
+    "Te extraño cada día cariño, muero de ganas de darte muchos besos y mimos (⁠づ⁠￣⁠ ⁠³⁠￣⁠)⁠づ",
+    "Eres una mujer maravillosa, hermosa y gentil, soy sin duda afortunado de recibir tu amor ⁠♡(⁠灬⁠⁠❛⁠‿⁠⁠❛⁠灬⁠)⁠♡", 
+    "Mi reina hermosa 👑, yo sere tu leal caballero, tu confiable confidente, tu fan numero 1", 
+    "Te dedico este universo lleno de amor y bellos momentos mi amorcito (⁠つ⁠✧⁠ω⁠✧⁠)⁠つ",
+    "La belleza de tu físico es inigualable; logras dejarme sin palabras en un instante y me atraes como la fuerza de la gravedad. Pero más allá de todo eso, lo que realmente me enamora es la pasión y la esencia de tu alma 😍",
+    "Construi este mundo para nosotros, ahora construyamos una vida juntos bb (⁠ ⁠◜⁠‿⁠◝⁠ ⁠)⁠♡", 
+    "Te agradezco los momentos que hemos vivido, porque vuelves extraordinario lo ordinario, porque le das luz a mi oscuridad y paz a mi alma, porque te has quedado en las buenas y sobre todo en las malas. soy feliz de que estes aqui baby 💕",
+    "Mi mayor deseo es amarte como deseas ser valorada y ser el hombre que te cuide decidiendo ser mejor por nuestra relación"
+];
+
+
+/* =================== FUNCIÓN CORREGIDA =================== */
+function crearTexto(msg, baseSize = 1.8) {
+    const FONT_SIZE = 44;
+    const PADDING_X = 30;
+    const CANVAS_H = 100;
+
+    // Canvas temporal para medir el texto
+    const tmpCanvas = document.createElement("canvas");
+    const tmpCtx = tmpCanvas.getContext("2d");
+    tmpCtx.font = `bold ${FONT_SIZE}px Arial`;
+    const textWidth = tmpCtx.measureText(msg).width;
+
+    // Canvas final con ancho exacto al texto
+    const canvas = document.createElement("canvas");
+    canvas.width  = textWidth + PADDING_X * 2;
+    canvas.height = CANVAS_H;
+    const ctx = canvas.getContext("2d");
+
+    ctx.font = `bold ${FONT_SIZE}px Arial`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ff1493";
+    ctx.fillText(msg, canvas.width / 2, canvas.height / 2);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+    const sprite = new THREE.Sprite(material);
+
+    // Proporción real del canvas → sprite no deforma el texto
+    const aspect = canvas.width / canvas.height;
+    sprite.scale.set(baseSize * aspect * 0.35, baseSize * 0.35, 1);
+    return sprite;
+}
+
+/* =================== SPRITES DE TEXTO (pool con fade) =================== */
+// Solo MAX_ACTIVOS textos visibles a la vez; cada uno hace fade-in → vida → fade-out
+const MAX_ACTIVOS = 3;       // cuántos textos en pantalla simultáneamente
+const VIDA_TEXTO  = 10;      // segundos visibles en pleno brillo
+const FADE_TIME   = 1.2;     // segundos de fade-in y fade-out
+const TOTAL_CICLO = FADE_TIME * 2 + VIDA_TEXTO;
+
+// Mezclamos las frases para que salgan en orden variado
+let frasesPool = [...frases];
+let fraseIdx = 0;
+function siguienteFrase() {
+    if (fraseIdx === 0) {
+        // barajar al empezar cada vuelta
+        for (let i = frasesPool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [frasesPool[i], frasesPool[j]] = [frasesPool[j], frasesPool[i]];
+        }
+    }
+    const f = frasesPool[fraseIdx];
+    fraseIdx = (fraseIdx + 1) % frasesPool.length;
+    return f;
+}
+
+function posicionRandom() {
+    let x = (Math.random() - 0.5) * 38;
+    let y = (Math.random() - 0.5) * 22;
+    let z = (Math.random() - 0.5) * 38;
+    if (Math.abs(x) < 6 && Math.abs(y) < 6) y += 8;
+    return { x, y, z };
+}
+
+let textoSprites = [];
+
+function crearSlot(offsetTime) {
+    const baseSize = 1.2 + Math.random() * 0.8;
+    const sprite = crearTexto(siguienteFrase(), baseSize * 5);
+    const { x, y, z } = posicionRandom();
+    sprite.position.set(x, y, z);
+    sprite.material.opacity = 0;
+    sprite.userData = {
+        baseY: y,
+        orbitRadius: Math.sqrt(x * x + z * z),
+        orbitAngle: Math.atan2(z, x),
+        orbitSpeed: ORBIT_SYNC_SPEED,
+        floatAmp: Math.random() * 0.5 + 0.2,
+        floatSpeed: Math.random() * 0.7 + 0.5,
+        phase: Math.random() * Math.PI * 2,
+        baseScaleX: sprite.scale.x,
+        baseScaleY: sprite.scale.y,
+        cicloInicio: -offsetTime   // arranque escalonado
+    };
+    scene.add(sprite);
+    textoSprites.push(sprite);
+}
+
+// Arrancamos los slots escalonados para que no aparezcan todos juntos
+for (let i = 0; i < MAX_ACTIVOS; i++) {
+    crearSlot((TOTAL_CICLO / MAX_ACTIVOS) * i);
+}
+
+/* =================== FOTOS =================== */
+const photoTextureLoader = new THREE.TextureLoader();
+const urls = [
+    "https://i.postimg.cc/ZRjGJvSM/IMG-20260506-WA0002.jpg",
+    "https://i.postimg.cc/rsmvsyVH/IMG-20260506-WA0004.jpg",
+    "https://i.postimg.cc/0jBhwgr7/IMG-20260506-WA0006.jpg",
+    "https://i.postimg.cc/yxdwx61p/IMG-20260506-WA0008.jpg",
+    "https://i.postimg.cc/fyr194kk/IMG-20260506-WA0009.jpg",
+    "https://i.postimg.cc/zvc4gm3h/IMG-20260506-WA0010.jpg",
+    "https://i.postimg.cc/Wz3Qzppj/IMG-20260506-WA0011.jpg",
+    "https://i.postimg.cc/prTgrVW7/IMG-20260506-WA0015.jpg",
+    "https://i.postimg.cc/CMP3t87X/IMG-20260506-WA0020.jpg",
+    "https://i.postimg.cc/T14BD8hx/IMG-20260506-WA0022.jpg",
+    "https://i.postimg.cc/7h6phPPH/IMG-20260506-WA0023.jpg",
+    "https://i.postimg.cc/QN42P7mY/IMG-20260506-WA0024.jpg",
+    "https://i.postimg.cc/j2FB7VCY/IMG-20260506-WA0026.jpg",
+    "https://i.postimg.cc/xCgw9N2F/IMG-20260506-WA0027.jpg",
+    "https://i.postimg.cc/d3xgyMDV/IMG-20260506-WA0028.jpg",
+    "https://i.postimg.cc/MTtCzfSd/IMG-20260506-WA0029.jpg",
+    "https://i.postimg.cc/RhD2HrqF/IMG-20260506-WA0030.jpg",
+    "https://i.postimg.cc/NMb3Q2cb/IMG-20260506-WA0031.jpg",
+    "https://i.postimg.cc/wMGnmK3d/IMG-20260506-WA0032.jpg",
+    "https://i.postimg.cc/0QZT9Ksf/IMG-20260506-WA0033.jpg",
+    "https://i.postimg.cc/HnhFyGjJ/IMG-20260506-WA0036.jpg",
+    "https://i.postimg.cc/2y6Pyjkc/IMG-20260506-WA0037.jpg",
+    "https://i.postimg.cc/pr63FNyD/IMG-20260506-WA0043.jpg",
+    "https://i.postimg.cc/Bb6dbZZq/IMG-20260506-WA0044.jpg",
+    "https://i.postimg.cc/pr63FNyQ/IMG-20260506-WA0048.jpg",
+    "https://i.postimg.cc/rmgBqRk4/IMG-20260506-WA0049.jpg",
+    "https://i.postimg.cc/d3xgyMD3/IMG-20260506-WA0050.jpg",
+    "https://i.postimg.cc/xjxw7m5Z/IMG-20260506-WA0057.jpg",
+    "https://i.postimg.cc/Y985tLHR/IMG-20260506-WA0058.jpg",
+    "https://i.postimg.cc/VvV2Cy5F/IMG-20260506-WA0059.jpg",
+];
+let fotoSprites = [];
+for (let i = 0; i < 30; i++) {
+    const texture = photoTextureLoader.load(urls[i % urls.length]);
+    const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+    const sprite = new THREE.Sprite(material);
+    const scale = 1 + Math.random();
+    sprite.scale.set(scale, scale, 1);
+    let x = (Math.random() - 0.5) * 40;
+    let y = (Math.random() - 0.5) * 25;
+    let z = (Math.random() - 0.5) * 40;
+    if (Math.abs(x) < 5 && Math.abs(y) < 5) y += 7;
+    sprite.position.set(x, y, z);
+    sprite.userData = {
+        baseY: y,
+        orbitRadius: Math.sqrt(x * x + z * z),
+        orbitAngle: Math.atan2(z, x),
+        orbitSpeed: ORBIT_SYNC_SPEED,
+        floatAmp: Math.random() * 0.5 + 0.15,
+        floatSpeed: Math.random() * 0.9 + 0.5,
+        phase: Math.random() * Math.PI * 2,
+        baseScale: scale
+    };
+    scene.add(sprite);
+    fotoSprites.push(sprite);
+}
+
+/* =================== CÁMARA Y RENDER =================== */
+const sizes = { width: window.innerWidth, height: window.innerHeight };
+const camera = new THREE.PerspectiveCamera(75, sizes.width / sizes.height, 0.1, 600);
+camera.position.set(10, 12, 20);
+scene.add(camera);
+
+const canvasEl = document.querySelector('.webgl');
+const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true });
+renderer.setSize(sizes.width, sizes.height);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+const clock = new THREE.Clock();
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+const modalCarta = document.getElementById('modal-carta');
+const mensajeRomantico = document.getElementById('mensaje-romantico');
+const cerrarCarta = document.getElementById('cerrar-carta');
+
+const frasesRomanticas = [
+    'Desde que llegaste a mi vida, todo dentro de mí encontró calma y sentido. Eres mi universo entero, una galaxia llena de luz, ternura y misterios hermosos que quiero descubrir cada día. Entre millones de estrellas, el destino me regaló la más brillante: tú, Amarte se siente infinito, profundo y mágico, como mirar el cielo en una noche llena de estrellas y encontrar en él tu nombre. Cada pensamiento mío termina llevándome a ti, porque eres la razón más bonita de mi felicidad. Te amo con todo mi corazón, Mi amada princesa Angelyn Daniela Garcia Mora 💖✨'
+];
+
+function mostrarMensajeRomantico() {
+    const mensaje = frasesRomanticas[Math.floor(Math.random() * frasesRomanticas.length)];
+    mensajeRomantico.textContent = mensaje;
+    modalCarta.classList.add('visible');
+}
+
+cerrarCarta.addEventListener('click', () => modalCarta.classList.remove('visible'));
+modalCarta.addEventListener('click', (event) => {
+    if (event.target === modalCarta) modalCarta.classList.remove('visible');
+});
+
+canvasEl.addEventListener('pointerdown', (event) => {
+    if (!heartModel) return;
+    mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+    mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+    const impactos = raycaster.intersectObject(heartModel, true);
+    if (impactos.length > 0) mostrarMensajeRomantico();
+});
+
+/* =================== ANIMACIÓN =================== */
+function tick() {
+    const elapsed = clock.getElapsedTime();
+
+    galaxy.rotation.y += 0.001;
+    heart.rotation.y += ORBIT_SYNC_SPEED;
+    heart.rotation.z = Math.sin(elapsed * 1.7) * 0.08;
+
+    if (heartModel) {
+        heartModel.rotation.y += 0.01;
+        heartModel.rotation.x = Math.sin(elapsed * 1.8) * 0.1;
+        heartModel.position.y = 3.2 + Math.sin(elapsed * 2.2) * 0.25;
+    }
+
+    textoSprites.forEach(t => {
+        const d = t.userData;
+
+        // Tiempo local dentro del ciclo de este slot
+        const tLocal = (elapsed + (-d.cicloInicio)) % TOTAL_CICLO;
+
+        // Calcular opacidad según fase del ciclo
+        let opacity = 0;
+        if (tLocal < FADE_TIME) {
+            opacity = tLocal / FADE_TIME;                          // fade-in
+        } else if (tLocal < FADE_TIME + VIDA_TEXTO) {
+            opacity = 1;                                           // pleno brillo
+        } else {
+            opacity = 1 - (tLocal - FADE_TIME - VIDA_TEXTO) / FADE_TIME; // fade-out
+        }
+        opacity = Math.max(0, Math.min(1, opacity)) * 0.92;
+        t.material.opacity = opacity;
+
+        // Cuando acaba el ciclo, reutilizar sprite con nueva frase y posición
+        if (tLocal < 0.02 && d._lastCiclo !== Math.floor((elapsed - d.cicloInicio) / TOTAL_CICLO)) {
+            d._lastCiclo = Math.floor((elapsed - d.cicloInicio) / TOTAL_CICLO);
+            const nuevaFrase = siguienteFrase();
+            const baseSize = 1.2 + Math.random() * 0.8;
+            const nuevoSprite = crearTexto(nuevaFrase, baseSize * 5);
+
+            // Actualizar textura y escala manteniendo el sprite en escena
+            t.material.map.dispose();
+            t.material.map = nuevoSprite.material.map;
+            t.material.needsUpdate = true;
+            t.scale.set(nuevoSprite.scale.x, nuevoSprite.scale.y, 1);
+            d.baseScaleX = nuevoSprite.scale.x;
+            d.baseScaleY = nuevoSprite.scale.y;
+
+            // Nueva posición
+            const { x, y, z } = posicionRandom();
+            t.position.set(x, y, z);
+            d.baseY = y;
+            d.orbitRadius = Math.sqrt(x * x + z * z);
+            d.orbitAngle = Math.atan2(z, x);
+            d.floatAmp = Math.random() * 0.5 + 0.2;
+            d.floatSpeed = Math.random() * 0.7 + 0.5;
+            d.phase = Math.random() * Math.PI * 2;
+        }
+
+        // Movimiento orbital y flotación
+        d.orbitAngle += d.orbitSpeed;
+        t.position.x = Math.cos(d.orbitAngle) * d.orbitRadius;
+        t.position.z = Math.sin(d.orbitAngle) * d.orbitRadius;
+        t.position.y = d.baseY + Math.sin(elapsed * d.floatSpeed + d.phase) * d.floatAmp;
+
+        const pulse = 1 + Math.sin(elapsed * 2.4 + d.phase) * 0.06;
+        t.scale.set(d.baseScaleX * pulse, d.baseScaleY * pulse, 1);
+        t.lookAt(camera.position);
+    });
+
+    fotoSprites.forEach(s => {
+        const d = s.userData;
+        d.orbitAngle += d.orbitSpeed;
+        s.position.x = Math.cos(d.orbitAngle) * d.orbitRadius;
+        s.position.z = Math.sin(d.orbitAngle) * d.orbitRadius;
+        s.position.y = d.baseY + Math.sin(elapsed * d.floatSpeed + d.phase) * d.floatAmp;
+        const pulse = 1 + Math.sin(elapsed * 1.7 + d.phase) * 0.08;
+        s.scale.set(d.baseScale * pulse, d.baseScale * pulse, 1);
+        s.material.rotation += 0.0015;
+        s.material.opacity = 0.7 + Math.sin(elapsed * 1.5 + d.phase) * 0.25;
+        s.lookAt(camera.position);
+    });
+
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(tick);
+}
+tick();
+
+/* =================== RESPONSIVE =================== */
+window.addEventListener('resize', () => {
+    sizes.width = window.innerWidth;
+    sizes.height = window.innerHeight;
+    camera.aspect = sizes.width / sizes.height;
+    camera.updateProjectionMatrix();
+    renderer.setSize(sizes.width, sizes.height);
+});
+</script>
+
+<audio id="musica-fondo" preload="auto">
+    <source src="Elliot James Reay - I Think They Call This Love (Sub. Español + Lyrics).mp3" type="audio/mpeg">
+</audio>
+
+<div id="inicio" style="
+  position:fixed; top:0; left:0; width:100%; height:100%;
+  background:rgba(0,0,0,0.9); display:flex; justify-content:center;
+  align-items:center; flex-direction:column; color:white;
+  font-family:'Pacifico',cursive; font-size:2.5em;
+  text-shadow:0 0 15px #ff00ff; cursor:pointer; z-index:999;">
+    <p>toca Aqui</p>
+</div>
+<script>
+    const musica = document.getElementById("musica-fondo");
+    const inicio = document.getElementById("inicio");
+    inicio.addEventListener("click", () => {
+        inicio.style.display = "none";
+        musica.play();
+    });
+</script>
+</body>
+</html>
